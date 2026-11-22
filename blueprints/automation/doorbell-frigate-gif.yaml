@@ -1,0 +1,362 @@
+blueprint:
+  name: Doorbell Press with Frigate GIF
+  description: |
+    # 🔔 Who's at the door? 🎞️
+    When someone rings, you get a notification with a snapshot **at once**. A few seconds later the same notification is replaced (silently) by the **animated GIF** of the Frigate review that covers the press, so you see the visitor walk up.
+
+    **How it works**
+    - 📸 On a press: snapshot notification with **View camera** / **View snapshot** buttons.
+    - 🎞️ Visitors walk into view before they ring, so Frigate is usually already running a review for that camera. The blueprint picks it up (or waits briefly for one) and updates the notification with its preview GIF, plus a **View animation** button.
+    - 🤷 No review (nobody detected, or outside your required zones)? The snapshot notification simply stays.
+
+    **Needs a small helper** 🧩 — a trigger-based template sensor that remembers the latest Frigate review for the camera (Frigate exposes no review id entity). Paste this into your configuration (or a package) and set `deurbel` to your Frigate camera name:
+
+    ```yaml
+    template:
+      - triggers:
+          - trigger: mqtt
+            topic: frigate/reviews
+            value_template: "{{ value_json.after.camera }}"
+            payload: deurbel
+        sensor:
+          - name: Frigate doorbell last review
+            unique_id: frigate_doorbell_last_review
+            state: "{{ trigger.payload_json.after.id }}"
+            attributes:
+              start_time: "{{ trigger.payload_json.after.start_time }}"
+              end_time: "{{ trigger.payload_json.after.end_time }}"
+    ```
+
+    The GIF is served by the **Frigate integration's notification proxy** (`/api/frigate/notifications/<review id>/review_preview.gif`), so your phone needs your **external URL** (e.g. Nabu Casa) and the proxy must be enabled in the Frigate integration options.
+
+    📱 Built for the Home Assistant Companion app (`notify.mobile_app_*`). Android shows the GIF animated; on iOS it's an attachment. The *View camera* button (`entityId:`) and the channel are Android-only.
+  domain: automation
+  author: fbloemhof
+  source_url: https://github.com/fbloemhof/ha-blueprints/blob/main/blueprints/automation/doorbell-frigate-gif.yaml
+  homeassistant:
+    min_version: 2024.10.0
+  input:
+    doorbell_entity:
+      name: 🔔 Doorbell
+      description: >
+        The doorbell press: a binary_sensor (fires on off → on) or an event
+        entity (fires on every new event).
+      selector:
+        entity:
+          filter:
+            - domain: binary_sensor
+            - domain: event
+    review_entity:
+      name: 🧩 Frigate review sensor
+      description: >
+        The helper sensor from the description: state = latest review id, with
+        `start_time` and `end_time` attributes.
+      selector:
+        entity:
+          filter:
+            - domain: sensor
+    external_url:
+      name: 🌐 External URL
+      description: >
+        Your Home Assistant URL as reachable from your phone anywhere, without
+        a trailing slash, e.g. `https://xxxx.ui.nabu.casa`.
+      selector:
+        text:
+          type: url
+    camera_section:
+      name: 📷 Camera
+      icon: mdi:cctv
+      input:
+        live_camera:
+          name: 📺 Live camera
+          description: >
+            Opened by the *View camera* button (Android). Usually the Frigate
+            camera entity. Also used as notification image when no snapshot
+            camera is set.
+          default: ""
+          selector:
+            entity:
+              filter:
+                - domain: camera
+        snapshot_camera:
+          name: 📸 Snapshot camera
+          description: >
+            Camera to take the snapshot from (e.g. the doorbell's own main
+            stream). Saved to `/media/<folder>/<timestamp>.jpg`. Leave empty to
+            use the live camera image instead.
+          default: ""
+          selector:
+            entity:
+              filter:
+                - domain: camera
+        snapshot_folder:
+          name: 📁 Snapshot folder
+          description: Folder under `/media` for the snapshots.
+          default: doorbell
+          selector:
+            text:
+        public_snapshot:
+          name: 🔗 View snapshot button
+          description: >
+            Also save a copy to `/config/www/<folder>/notify/` under an
+            unguessable name, and add a *View snapshot* button that opens it via
+            the external URL. (Media-source links don't open from a
+            notification.) Files there are not cleaned up by this blueprint.
+          default: false
+          selector:
+            boolean:
+    notification_section:
+      name: 🔔 Notification
+      icon: mdi:bell-outline
+      input:
+        notify_targets:
+          name: 🔔 Notify actions
+          description: Companion app notify actions, e.g. `notify.mobile_app_pixel_8`.
+          selector:
+            text:
+              multiple: true
+        notify_title:
+          name: Title
+          default: 🔔 Doorbell
+          selector:
+            text:
+        notify_message:
+          name: Message
+          default: Someone is at the door.
+          selector:
+            text:
+              multiline: true
+        camera_button:
+          name: View camera button text
+          description: Leave empty to hide the button.
+          default: View camera
+          selector:
+            text:
+        snapshot_button:
+          name: View snapshot button text
+          default: View snapshot
+          selector:
+            text:
+        animation_button:
+          name: View animation button text
+          description: Leave empty to hide the button.
+          default: View animation
+          selector:
+            text:
+        notify_channel:
+          name: Android notification channel
+          default: Doorbell
+          selector:
+            text:
+        persistent:
+          name: 📌 Persistent (Android)
+          description: Can't be swiped away; stays until tapped.
+          default: false
+          selector:
+            boolean:
+    timing_section:
+      name: ⏱️ Timing
+      icon: mdi:timer-outline
+      collapsed: true
+      input:
+        gif_delay:
+          name: 🎞️ GIF after
+          description: >
+            Seconds after the press to send the GIF, so it includes some of the
+            visitor at the door.
+          default: 10
+          selector:
+            number:
+              min: 0
+              max: 60
+              unit_of_measurement: s
+              mode: box
+        review_wait:
+          name: ⏳ Wait for a review
+          description: >
+            How long to wait for Frigate to start a review when none is running
+            at the press.
+          default: 15
+          selector:
+            number:
+              min: 0
+              max: 60
+              unit_of_measurement: s
+              mode: box
+
+mode: single
+max_exceeded: silent
+
+triggers:
+  - trigger: state
+    entity_id: !input doorbell_entity
+
+variables:
+  doorbell_entity: !input doorbell_entity
+  review_entity: !input review_entity
+  external_url_input: !input external_url
+  live_camera: !input live_camera
+  snapshot_camera: !input snapshot_camera
+  snapshot_folder_input: !input snapshot_folder
+  public_snapshot: !input public_snapshot
+  notify_targets: !input notify_targets
+  notify_channel: !input notify_channel
+  persistent: !input persistent
+  camera_button: !input camera_button
+  snapshot_button: !input snapshot_button
+  animation_button: !input animation_button
+  gif_delay: !input gif_delay
+  review_wait: !input review_wait
+
+conditions:
+  - alias: A real press
+    condition: template
+    value_template: >
+      {%- set to = trigger.to_state.state if trigger.to_state else 'unavailable' -%}
+      {%- set frm = trigger.from_state.state if trigger.from_state else 'unavailable' -%}
+      {%- if doorbell_entity.startswith('binary_sensor.') -%}
+        {{ to == 'on' and frm == 'off' }}
+      {%- else -%}
+        {{ to not in ['unknown', 'unavailable'] and frm != 'unavailable' }}
+      {%- endif -%}
+
+actions:
+  # Variables that build on each other go in separate steps.
+  - variables:
+      base_url: "{{ external_url_input | trim | regex_replace('/+$', '') }}"
+      folder: "{{ snapshot_folder_input | trim('/') }}"
+      press_ts: "{{ as_timestamp(trigger.to_state.last_changed) }}"
+      tag: "doorbell_{{ (this.entity_id | default('')) | replace('automation.', '') }}"
+      title: !input notify_title
+      message: !input notify_message
+  - variables:
+      stamp: "{{ press_ts | timestamp_custom('%Y-%m-%d_%H-%M-%S') }}"
+  - variables:
+      public_name: "{{ stamp }}_{{ trigger.to_state.context.id | lower }}.jpg"
+      snapshot_file: "{{ folder }}/{{ stamp }}.jpg"
+  - variables:
+      snapshot_url: >-
+        {{ base_url ~ '/local/' ~ folder ~ '/notify/' ~ public_name
+           if snapshot_camera and public_snapshot else '' }}
+      first_image: >-
+        {{ '/media/local/' ~ snapshot_file if snapshot_camera
+           else ('/api/camera_proxy/' ~ live_camera if live_camera else '') }}
+  - variables:
+      base_actions: >-
+        {%- set ns = namespace(a=[]) -%}
+        {%- if live_camera and camera_button -%}
+          {%- set ns.a = ns.a + [{'action': 'URI', 'title': camera_button,
+                                  'uri': 'entityId:' ~ live_camera}] -%}
+        {%- endif -%}
+        {%- if snapshot_url and snapshot_button -%}
+          {%- set ns.a = ns.a + [{'action': 'URI', 'title': snapshot_button,
+                                  'uri': snapshot_url}] -%}
+        {%- endif -%}
+        {{ ns.a }}
+      click_action: >-
+        {{ snapshot_url if snapshot_url
+           else ('entityId:' ~ live_camera if live_camera else '') }}
+
+  - alias: Snapshot
+    if:
+      - condition: template
+        value_template: "{{ snapshot_camera | length > 0 }}"
+    then:
+      - action: camera.snapshot
+        continue_on_error: true
+        target:
+          entity_id: "{{ snapshot_camera }}"
+        data:
+          filename: "/media/{{ snapshot_file }}"
+      - if:
+          - condition: template
+            value_template: "{{ public_snapshot }}"
+        then:
+          - action: camera.snapshot
+            continue_on_error: true
+            target:
+              entity_id: "{{ snapshot_camera }}"
+            data:
+              filename: "/config/www/{{ folder }}/notify/{{ public_name }}"
+
+  - alias: Snapshot notification
+    repeat:
+      for_each: "{{ notify_targets }}"
+      sequence:
+        - action: "{{ repeat.item }}"
+          continue_on_error: true
+          data:
+            title: "{{ title }}"
+            message: "{{ message }}"
+            data: >-
+              {%- set d = {'tag': tag, 'group': tag, 'channel': notify_channel,
+                           'importance': 'high', 'priority': 'high', 'ttl': 0,
+                           'persistent': persistent,
+                           'notification_icon': 'mdi:doorbell-video',
+                           'actions': base_actions} -%}
+              {%- if first_image -%}
+                {%- set d = dict(d, image=first_image) -%}
+              {%- endif -%}
+              {%- if click_action -%}
+                {%- set d = dict(d, clickAction=click_action, url=click_action) -%}
+              {%- endif -%}
+              {{ d }}
+
+  - alias: Find the Frigate review covering the press
+    if:
+      - condition: template
+        value_template: >
+          {%- set s = state_attr(review_entity, 'start_time') | float(0) -%}
+          {%- set e = state_attr(review_entity, 'end_time') -%}
+          {{ not (press_ts - 120 <= s <= press_ts + review_wait | float(0)
+                  and (e in [none, 'None', ''] or e | float(0) >= press_ts - 5)) }}
+    then:
+      - wait_for_trigger:
+          - trigger: state
+            entity_id: !input review_entity
+        timeout:
+          seconds: "{{ review_wait | int(0) }}"
+  - variables:
+      review_id: >-
+        {%- set s = state_attr(review_entity, 'start_time') | float(0) -%}
+        {%- set e = state_attr(review_entity, 'end_time') -%}
+        {%- if press_ts - 120 <= s <= press_ts + review_wait | float(0) + 5
+              and (e in [none, 'None', ''] or e | float(0) >= press_ts - 5) -%}
+          {{ states(review_entity) }}
+        {%- endif -%}
+  - alias: Only with a review
+    condition: template
+    value_template: "{{ review_id | length > 0 }}"
+  - variables:
+      gif_url: "{{ base_url }}/api/frigate/notifications/{{ review_id }}/review_preview.gif"
+  - variables:
+      gif_actions: >-
+        {{ base_actions + ([{'action': 'URI', 'title': animation_button, 'uri': gif_url}]
+                           if animation_button else []) }}
+
+  - alias: Let the GIF include the visitor at the door
+    delay:
+      seconds: "{{ [0, (press_ts + gif_delay | float(0) - as_timestamp(now())) | round(0)] | max | int }}"
+
+  - alias: GIF notification (replaces the snapshot one)
+    repeat:
+      for_each: "{{ notify_targets }}"
+      sequence:
+        - action: "{{ repeat.item }}"
+          continue_on_error: true
+          data:
+            title: "{{ title }}"
+            message: "{{ message }}"
+            data: >-
+              {%- set d = {'tag': tag, 'group': tag, 'channel': notify_channel,
+                           'importance': 'high', 'priority': 'high', 'ttl': 0,
+                           'alert_once': true,
+                           'persistent': persistent,
+                           'notification_icon': 'mdi:doorbell-video',
+                           'image': gif_url,
+                           'attachment': {'url': gif_url, 'content-type': 'gif'},
+                           'actions': gif_actions} -%}
+              {%- if click_action -%}
+                {%- set d = dict(d, clickAction=click_action, url=click_action) -%}
+              {%- endif -%}
+              {{ d }}
