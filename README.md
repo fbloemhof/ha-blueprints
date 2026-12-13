@@ -7,6 +7,7 @@ Blueprints I use in my own Home Assistant and share with the community.
 | [🧹 Vacuum Maintenance & Off-Peak Charging (Roborock)](#-vacuum-maintenance--off-peak-charging-roborock) | Consumables, errors, dock water levels and solar/price-driven off-peak charging for Roborock vacuums |
 | [🚗 Tibber Smart Charging — Departure Times from Calendar](#-tibber-smart-charging--departure-times-from-calendar) | Sets the weekly Tibber smart-charging departure times from your calendar |
 | [❄️ Car Preconditioning Before Departure](#%EF%B8%8F-car-preconditioning-before-departure) | Preconditions the car before you leave, with a Cancel button on your phone first |
+| [🔔 Doorbell Press with Frigate GIF](#-doorbell-press-with-frigate-gif) | Snapshot notification at once, replaced by the animated Frigate GIF a few seconds later |
 
 ---
 
@@ -205,6 +206,67 @@ nobody cancels, your preconditioning actions run.
 ### Changelog
 
 - **2026-11-22**: first public release.
+
+## 🔔 Doorbell Press with Frigate GIF
+
+[![Open your Home Assistant instance and show the blueprint import dialog with this blueprint pre-filled.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Ffbloemhof%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fdoorbell-frigate-gif.yaml)
+
+When someone rings, you get a notification with a snapshot **at once**. A few
+seconds later the same notification is replaced (silently) by the **animated
+GIF** of the Frigate review that covers the press, so you see the visitor walk up.
+
+<details>
+<summary>Setup screenshots</summary>
+
+<img src="docs/images/doorbell-description.png" alt="Blueprint description in the automation editor, including the helper sensor YAML" width="700">
+
+<img src="docs/images/doorbell-setup.png" alt="Blueprint setup: doorbell, review sensor, external URL, camera, notification and timing options" width="700">
+
+</details>
+
+### Features
+
+- 📸 **Snapshot first**: the notification goes out right away, from the
+  doorbell's own camera or the Frigate camera, with **View camera** and
+  (optional) **View snapshot** buttons.
+- 🎞️ **Then the GIF**: visitors walk into view before they ring, so Frigate is
+  usually already running a review. The blueprint picks it up (or waits briefly
+  for one) and replaces the notification with its preview GIF plus a
+  **View animation** button.
+- 🤷 **No review, no problem**: nobody detected or outside your required zones?
+  The snapshot notification simply stays.
+- 🔔 Works with a doorbell `binary_sensor` (off → on) or an `event` entity.
+- 🌐 Title, message, button texts, channel and timing are configurable; leave a
+  button text empty to hide that button.
+
+### Requirements
+
+- Home Assistant **2024.10** or newer
+- [Frigate](https://docs.frigate.video/) with the
+  [Frigate integration](https://github.com/blakeblackshear/frigate-hass-integration)
+  and its **notification proxy** enabled (integration options)
+- Frigate reviews published over MQTT, plus the small trigger-based template
+  sensor from the blueprint description (it remembers the latest review id;
+  Frigate exposes no entity for it)
+- The [Companion app](https://companion.home-assistant.io/) (`notify.mobile_app_*`)
+- An **external URL** for Home Assistant (e.g. Nabu Casa), so the phone can load
+  the GIF away from home
+
+### Good to know
+
+- **Android** shows the GIF animated; on **iOS** it is an attachment. The
+  *View camera* button and the channel are Android-only.
+- The **GIF delay** (default 10 s) decides how much of the visitor at the door
+  is in the GIF; **Wait for a review** (default 15 s) covers rings without a
+  running review.
+- *View snapshot* copies the snapshot to `/config/www/<folder>/notify/` under an
+  unguessable name (media-source links don't open from a notification). These
+  files are not cleaned up by the blueprint.
+- Runs in `single` mode: extra presses during a run are ignored.
+
+### Changelog
+
+- **2026-12-13**: first public release.
 
 ## License
 
