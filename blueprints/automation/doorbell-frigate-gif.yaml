@@ -143,6 +143,12 @@ blueprint:
           default: View animation
           selector:
             text:
+        notify_icon:
+          name: Notification icon (Android)
+          description: Small status-bar icon, an `mdi:` icon.
+          default: mdi:doorbell-video
+          selector:
+            icon:
         notify_channel:
           name: Android notification channel
           default: Doorbell
@@ -201,6 +207,7 @@ variables:
   public_snapshot: !input public_snapshot
   notify_targets: !input notify_targets
   notify_channel: !input notify_channel
+  notify_icon: !input notify_icon
   persistent: !input persistent
   camera_button: !input camera_button
   snapshot_button: !input snapshot_button
@@ -292,7 +299,7 @@ actions:
               {%- set d = {'tag': tag, 'group': tag, 'channel': notify_channel,
                            'importance': 'high', 'priority': 'high', 'ttl': 0,
                            'persistent': persistent,
-                           'notification_icon': 'mdi:doorbell-video',
+                           'notification_icon': notify_icon,
                            'actions': base_actions} -%}
               {%- if first_image -%}
                 {%- set d = dict(d, image=first_image) -%}
@@ -352,7 +359,7 @@ actions:
                            'importance': 'high', 'priority': 'high', 'ttl': 0,
                            'alert_once': true,
                            'persistent': persistent,
-                           'notification_icon': 'mdi:doorbell-video',
+                           'notification_icon': notify_icon,
                            'image': gif_url,
                            'attachment': {'url': gif_url, 'content-type': 'gif'},
                            'actions': gif_actions} -%}

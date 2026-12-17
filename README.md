@@ -236,8 +236,8 @@ GIF** of the Frigate review that covers the press, so you see the visitor walk u
 - 🤷 **No review, no problem**: nobody detected or outside your required zones?
   The snapshot notification simply stays.
 - 🔔 Works with a doorbell `binary_sensor` (off → on) or an `event` entity.
-- 🌐 Title, message, button texts, channel and timing are configurable; leave a
-  button text empty to hide that button.
+- 🌐 Title, message, icon, button texts, channel and timing are configurable;
+  leave a button text empty to hide that button.
 
 ### Requirements
 
@@ -255,7 +255,7 @@ GIF** of the Frigate review that covers the press, so you see the visitor walk u
 ### Good to know
 
 - **Android** shows the GIF animated; on **iOS** it is an attachment. The
-  *View camera* button and the channel are Android-only.
+  *View camera* button, the icon and the channel are Android-only.
 - The **GIF delay** (default 10 s) decides how much of the visitor at the door
   is in the GIF; **Wait for a review** (default 15 s) covers rings without a
   running review.
@@ -266,6 +266,8 @@ GIF** of the Frigate review that covers the press, so you see the visitor walk u
 
 ### Changelog
 
+- **2026-12-17**: notification icon is now an input (default `mdi:doorbell-video`),
+  so a mailbox or gate sensor can use its own icon.
 - **2026-12-13**: first public release.
 
 ## License
